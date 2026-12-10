@@ -1,0 +1,64 @@
+# Native build and test of the unit tests (test/CMakeLists.txt) on every platform and compiler:
+#   GCC, Clang (Linux), Apple Clang (macOS): the empty-member properties
+#   MSVC, clang-cl (Windows): __declspec(property), and the empty-member properties
+#   (cpp-property-sized-test, with CPP_PROPERTY_NO_DECLSPEC)
+name: CMake on multiple platforms
+
+on:
+  push:
+    branches: [ "main", "develop" ]
+  pull_request:
+    branches: [ "main", "develop" ]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: ${{ matrix.config.name }} ${{ matrix.build_type }}
+    runs-on: ${{ matrix.config.os }}
+
+    strategy:
+      # deliver feedback for all combinations
+      fail-fast: false
+      matrix:
+        build_type: [ Debug, Release ]
+        config:
+          - name: Linux GCC
+            os: ubuntu-latest
+            cmake_args: -DCMAKE_CXX_COMPILER=g++
+          - name: Linux Clang
+            os: ubuntu-latest
+            cmake_args: -DCMAKE_CXX_COMPILER=clang++
+          - name: macOS Apple Clang
+            os: macos-latest
+            cmake_args: -DCMAKE_CXX_COMPILER=clang++
+          - name: Windows MSVC
+            os: windows-latest
+            # the default Visual Studio generator, with MSVC
+            cmake_args: ""
+          - name: Windows clang-cl
+            os: windows-latest
+            cmake_args: -T ClangCL
+
+    steps:
+    - uses: actions/checkout@v4
+
+    - name: Configure CMake
+      # CMAKE_BUILD_TYPE is for the single-configuration generators (Linux, macOS),
+      # --config and --build-config are for the multi-configuration Visual Studio generator
+      run: >
+        cmake -B ${{ github.workspace }}/build
+        -S ${{ github.workspace }}
+        -DCMAKE_BUILD_TYPE=${{ matrix.build_type }}
+        ${{ matrix.config.cmake_args }}
+
+    - name: Build
+      run: cmake --build ${{ github.workspace }}/build --config ${{ matrix.build_type }} --parallel
+
+    - name: Test
+      run: >
+        ctest --test-dir ${{ github.workspace }}/build
+        --build-config ${{ matrix.build_type }}
+        --output-on-failure
